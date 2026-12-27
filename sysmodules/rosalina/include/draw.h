@@ -30,8 +30,8 @@
 #include <3ds/gfx.h>
 #include "utils.h"
 
-#define GPU_FB_TOP_LEFT_ADDR_1      REG32(0x10400468)
-#define GPU_FB_TOP_LEFT_ADDR_2      REG32(0x1040046C)
+#define GPU_FB_TOP_LEFT_ADDR_1      REG32(0x10400568)
+#define GPU_FB_TOP_LEFT_ADDR_2      REG32(0x1040056C)
 #define GPU_FB_TOP_FMT              REG32(0x10400470)
 #define GPU_FB_TOP_SEL              REG32(0x10400478)
 #define GPU_FB_TOP_COL_LUT_INDEX    REG32(0x10400480)
