@@ -87,6 +87,8 @@ typedef struct CfgData {
 
     u64 autobootTwlTitleId;
     u8 autobootCtrAppmemtype;
+    u8 cpuClockMode;
+    u8 memoryMode;
 } CfgData;
 
 typedef struct
