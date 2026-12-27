@@ -143,10 +143,7 @@ u32 installK11Extension(u8 *pos, u32 size, bool needToInitSd, u32 baseK11VA, u32
             u16 configFormatVersionMajor, configFormatVersionMinor;
             u32 config, multiConfig, bootConfig;
             u32 splashDurationMsec;
-            u8 mcuConfigFlags;
-            u8 volumeSliderOverride;
-            s8 volumeSliderOverrideStereoBalance;
-            u8 ledMasterBrightnessOverride;
+            s8 volumeSliderOverride;
             u64 hbldr3dsxTitleId;
             u32 rosalinaMenuCombo;
             u32 pluginLoaderFlags;
@@ -157,7 +154,6 @@ u32 installK11Extension(u8 *pos, u32 size, bool needToInitSd, u32 baseK11VA, u32
 
             u64 autobootTwlTitleId;
             u8 autobootCtrAppmemtype;
-            bool autobootCtrUseNs;
 
             u16 launchedPath[80+1];
         } info;
@@ -231,10 +227,7 @@ u32 installK11Extension(u8 *pos, u32 size, bool needToInitSd, u32 baseK11VA, u32
     info->multiConfig = configData.multiConfig;
     info->bootConfig = configData.bootConfig;
     info->splashDurationMsec = configData.splashDurationMsec;
-    info->mcuConfigFlags = configData.mcuConfigFlags;
     info->volumeSliderOverride = configData.volumeSliderOverride;
-    info->volumeSliderOverrideStereoBalance = configData.volumeSliderOverrideStereoBalance;
-    info->ledMasterBrightnessOverride = configData.ledMasterBrightnessOverride;
     info->hbldr3dsxTitleId = configData.hbldr3dsxTitleId;
     info->rosalinaMenuCombo = configData.rosalinaMenuCombo;
     info->pluginLoaderFlags = configData.pluginLoaderFlags;
@@ -243,7 +236,6 @@ u32 installK11Extension(u8 *pos, u32 size, bool needToInitSd, u32 baseK11VA, u32
     info->bottomScreenFilter = configData.bottomScreenFilter;
     info->autobootTwlTitleId = configData.autobootTwlTitleId;
     info->autobootCtrAppmemtype = configData.autobootCtrAppmemtype;
-    info->autobootCtrUseNs = configData.autobootCtrUseNs;
     info->versionMajor = VERSION_MAJOR;
     info->versionMinor = VERSION_MINOR;
     info->versionBuild = VERSION_BUILD;
@@ -622,6 +614,76 @@ u32 patchP9AccessChecks(u8 *pos, u32 size)
     u16 *off = (u16 *)(temp - 3);
     off[0] = 0x2001; //mov r0, #1
     off[1] = 0x4770; //bx lr
+
+    return 0;
+}
+
+u32 patchKernel9Fs(u8 *pos, u32 size)
+{
+    static const u8 pattern[] = { 0x02, 0x98, 0x00, 0x68, 0x00, 0x01, 0x03, 0x98, 0x13, 0xD0, 0x00, 0x28, };
+    bool apply_patch = false;
+    u16* off = (u16 *)memsearch(pos, pattern, size, sizeof(pattern));
+    static const char* top_msg = "This patch speeds up boot speed significantly\n"
+    "for someone who has high capacity SD card\n"
+    "(especially noticeable for 64GB+).\n\n"
+    "Please note:\n"
+    "This is beta version so it may contain bugs.\n"
+    "To reduce the risk, back up important files and\n"
+    "refrain from dangerous activities (such as\n"
+    "updating system FW).\n"
+    "Accept the risk to apply this patch.\n\n"
+    "Patch point: 0x%08X\n"
+    "If the value shown above equals 0x00000000 the\n"
+    "patch isn't available for your console, if so\n"
+    "let us know!";
+    static const char* bottom_msg = "You can hide this warning by enabling\n"
+    "'Hide SD card boot time patch warning'\n"
+    "on Luma3DS configuration menu.\n\n"
+    "Note: Hold SELECT while powering ON\n"
+    "your console to open the configuration\n"
+    "menu.";
+    static const char* calc_top_msg = "Calculating the free space on your SD card...\n"
+    "This may take a few minutes depending on your\n"
+    "SD card size, and your 3DS will automatically\n"
+    "boot after this calculation!!\n\n"
+    "This is done only once (on this SD card)\n"
+    "unless you manually trigger recalculation in:\n"
+    "Luma3DS menu -> 'System configuration' ->\n"
+    "'Recalculate free SD space on next boot'.";
+
+    apply_patch = CONFIG(HIDESDPATCHWARNING);//Apply patch without showing warning if configured so.
+    if(!apply_patch)
+        apply_patch = warn(bottom_msg, top_msg, (uintptr_t)off);//Or ask user what to do.
+
+    if(apply_patch && off)
+    {
+        u32 free_clusters = 0;
+
+        //Recalculate the free cluster count if the cache doesn't exist (or invalid).
+        if(fileRead(&free_clusters, "fs_patch_free_cache.ini", sizeof(free_clusters)) != sizeof(free_clusters))
+        {
+            //Display message then calculate free space.
+            info("", calc_top_msg);
+            if(getFreeSpace(&free_clusters))
+                fileWrite(&free_clusters, "fs_patch_free_cache.ini", sizeof(free_clusters));
+            else
+                free_clusters = 0;
+        }
+
+        off[0] = 0x4803;//ldr r0, [pc, #0x0C]
+        off[1] = 0x9006;//str r0, [sp, #0x18]
+        off[2] = 0x0021;//movs r1, r4
+        off[3] = 0x3138;//adds r1, r1, 0x38
+        off[4] = 0x6708;//str r0, [r1, #0x70]
+        off[5] = 0xE011;//b #0x26
+        //off[6] = Padding.
+        off[7] = (free_clusters & 0xFFFF);
+        off[8] = (free_clusters >> 16);
+    }
+
+    //Allow booting without this patch for now.
+    // if(!off)
+    //     return 1;
 
     return 0;
 }

@@ -7,32 +7,21 @@
 
 u32  g_loadExeArgs[0x4];
 
-#define _3GX_MAGIC_OLD_V2 (0x3230303024584733) /* "3GX$0002" */
-#define _3GX_VERSION_V2_HEADER_SIZE (0x94)
-
 static inline u32 invertEndianness(u32 val)
 {
     return ((val & 0xFF) << 24) | ((val & 0xFF00) << 8) | ((val & 0xFF0000) >> 8) | ((val & 0xFF000000) >> 24);
 }
 
-Result  Check_3gx_Magic(IFile *file, u16* headerSizeOut)
+Result  Check_3gx_Magic(IFile *file)
 {
     u64     magic;
     u64     total;
-    Result  res = 0;
+    Result  res;
     int     verDif;
-    bool    hasHeaderSize = true;
 
     file->pos = 0;
     if (R_FAILED((res = IFile_Read(file, &total, &magic, sizeof(u64)))))
         return res;
-
-    if (magic == _3GX_MAGIC_OLD_V2) {
-        // Loader version 3 is backwards compatible with version 2
-        magic = _3GX_MAGIC;
-        hasHeaderSize = false;
-        *headerSizeOut = _3GX_VERSION_V2_HEADER_SIZE;
-    }
 
     if ((u32)magic != (u32)_3GX_MAGIC) //Invalid file type
         return MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_LDR, 1);
@@ -40,78 +29,62 @@ Result  Check_3gx_Magic(IFile *file, u16* headerSizeOut)
     else if ((verDif = invertEndianness((u32)(magic >> 32)) - invertEndianness((u32)(_3GX_MAGIC >> 32))) != 0) //Invalid plugin version (2 -> outdated plugin; 3 -> outdated loader)
         return MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_LDR, (verDif < 0) ? 2 : 3);
 
-    if (hasHeaderSize) {
-        file->pos = offsetof(_3gx_Header, headerSize);
-        if (R_FAILED((res = IFile_Read(file, &total, headerSizeOut, sizeof(u16)))))
-            return res;
-        if (total != sizeof(u16) || *headerSizeOut < _3GX_VERSION_V2_HEADER_SIZE)
-            return MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_LDR, 4);
-    }
-
-    return res;
+    else return 0;
 }
 
-Result  Read_3gx_Header(IFile *file, _3gx_Header *header, u16 headerSize)
+Result  Read_3gx_Header(IFile *file, _3gx_Header *header)
 {
     u64     total;
     Result  res = 0;
-
-    if (headerSize > sizeof(_3gx_Header)) {
-        headerSize = sizeof(_3gx_Header);
-    }
-
-    memset(header, 0, sizeof(_3gx_Header));
 
     file->pos = 0;
-    res = IFile_Read(file, &total, header, headerSize);
-    if (R_SUCCEEDED(res) && total != headerSize)
-        res = MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_LDR, RD_INVALID_SIZE);
+    res = IFile_Read(file, &total, header, sizeof(_3gx_Header));
 
     return res;
 }
 
-Result  Read_3gx_String(IFile *file, u32 offset, u32 len, char *out, u32 outSize)
+Result Read_3gx_ParseHeader(IFile *file, _3gx_Header *header)
 {
-    u64     total = 0;
-    Result  res = 0;
-
-    if (len >= outSize)
-        len = outSize - 1;
-
-    file->pos = offset;
-    res = IFile_Read(file, &total, out, len);
-    out[R_SUCCEEDED(res) ? (u32)total : 0] = '\0';
-
-    return res;
-}
-
-Result  Read_3gx_IsTargetCompatible(IFile *file, _3gx_Header *header, u32 titleId, bool *compatible)
-{
-    u32     titles[32];
-    u32     left = header->targets.count;
     u64     total;
+    char *  dst;
     Result  res = 0;
 
-    *compatible = left == 0;
+    // Read author
+    file->pos = (u32)header->infos.authorMsg;
+    dst = (char *)header + sizeof(_3gx_Header);
+    res = IFile_Read(file, &total, dst, header->infos.authorLen);
+    if (R_FAILED(res))
+        return res;
 
+    // Relocate ptr
+    header->infos.authorMsg = dst;
+
+    // Read title
+    file->pos = (u32)header->infos.titleMsg;
+    dst += header->infos.authorLen;
+    res = IFile_Read(file, &total, dst, header->infos.titleLen);
+    if (R_FAILED(res))
+        return res;
+
+    // Relocate ptr
+    header->infos.titleMsg = dst;
+
+    // Declare other members as null (unused in our case)
+    header->infos.summaryLen = 0;
+    header->infos.summaryMsg = NULL;
+    header->infos.descriptionLen = 0;
+    header->infos.descriptionMsg = NULL;
+
+    // Read targets compatibility
     file->pos = (u32)header->targets.titles;
-    while (left != 0 && !*compatible)
-    {
-        u32 count = left < 32 ? left : 32;
+    dst += header->infos.titleLen;
+    dst += 4 - ((u32)dst & 3); // 4 bytes aligned
+    res = IFile_Read(file, &total, dst, header->targets.count * sizeof(u32));
+    if (R_FAILED(res))
+        return res;
 
-        res = IFile_Read(file, &total, titles, count * sizeof(u32));
-        if (R_SUCCEEDED(res) && total != count * sizeof(u32))
-            res = MAKERESULT(RL_PERMANENT, RS_INVALIDARG, RM_LDR, RD_INVALID_SIZE);
-        if (R_FAILED(res))
-            return res;
-
-        for (u32 i = 0; i < count; ++i)
-        {
-            if (titles[i] == titleId)
-                *compatible = true;
-        }
-        left -= count;
-    }
+    // Relocate ptr
+    header->targets.titles = (u32 *)dst;
 
     return res;
 }

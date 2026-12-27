@@ -19,6 +19,7 @@ enum multiOptions
     PIN,
     NEWCPU,
     AUTOBOOTMODE,
+    FORCEAUDIOOUTPUT,
 };
 
 enum singleOptions
@@ -29,6 +30,7 @@ enum singleOptions
     REDIRECTAPPTHREADS,
     PATCHVERSTRING,
     SHOWGBABOOT,
+    HIDESDPATCHWARNING,
     PATCHUNITINFO,
     ENABLEDSIEXTFILTER,
     DISABLEARM11EXCHANDLERS,
@@ -42,5 +44,3 @@ bool hasKExt(void);
 u32 getKExtSize(void);
 u32 getStolenSystemMemRegionSize(void);
 bool isTitleLaunchPrevented(u64 titleId);
-
-void injectLumaReservedFirmlaunchParams(void *params);

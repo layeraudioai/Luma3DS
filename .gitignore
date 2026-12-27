@@ -8,7 +8,7 @@ chainloader/build
 exceptions/arm9/build
 exceptions/arm11/build
 *.bin
-*.bak.firm
+*.firm
 *.o
 *.d
 *.elf

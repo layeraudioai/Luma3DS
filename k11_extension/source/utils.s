@@ -87,13 +87,14 @@ KObjectMutex__Acquire:
 KObjectMutex__Release:
     mov r1, #0
     str r1, [r0]
-    ldrsh r1, [r0, #4]
+    ldrh r1, [r0, #4]
     cmp r1, #0
     bxle lr
 
     ldr r12, =KObjectMutex__ErrorOccured
     ldr r12, [r12]
-    bx r12
+    blx r12
+    bx lr
 
 .global KProcessHwInfo__MapL1Section_Hook
 .type   KProcessHwInfo__MapL1Section_Hook, %function

@@ -57,7 +57,7 @@ COMMON_FLAGS =\
 		$(DEFINES) \
 		$(INCLUDE)
 
-CFLAGS		:= -std=gnu23 $(COMMON_FLAGS)
+CFLAGS		:= -std=gnu11 $(COMMON_FLAGS)
 
 CXXFLAGS	:= -fno-rtti -fno-exceptions -std=gnu++17 $(COMMON_FLAGS)
 
@@ -145,7 +145,7 @@ DEPENDS	:=	$(OFILES:.o=.d)
 all	:	$(OUTPUT).cxi
 
 $(OUTPUT).cxi	:	$(OUTPUT).elf $(OUTPUT).rsf
-	/__w/Luma3DS/Luma3DS/makerom -f ncch -rsf $(word 2,$^) -nocodepadding -o $@ -elf $<
+	@makerom -f ncch -rsf $(word 2,$^) -nocodepadding -o $@ -elf $<
 	@echo built ... $(notdir $@)
 
 $(OUTPUT).elf	:	$(OFILES)
