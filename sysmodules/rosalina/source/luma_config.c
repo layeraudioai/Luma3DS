@@ -52,6 +52,9 @@ typedef struct CfgData {
 
     u64 autobootTwlTitleId;
     u8 autobootCtrAppmemtype;
+    u8 cpuClockMode;
+    u8 memoryMode;
+    bool autobootCtrUseNs;
 } CfgData;
 
 bool saveSettingsRequest = false;

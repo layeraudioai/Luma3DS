@@ -551,6 +551,21 @@ static int configIniHandler(void* user, const char* section, const char* name, c
             CHECK_PARSE_OPTION(parseDecIntOption(&opt, value, 0, 4));
             cfg->autobootCtrAppmemtype = (u8)opt;
             return 1;
+        } else if (strcmp(name, "cpu_clock_mode") == 0) {
+            s64 opt;
+            CHECK_PARSE_OPTION(parseDecIntOption(&opt, value, 0, 2));
+            cfg->cpuClockMode = (u8)opt;
+            return 1;
+        } else if (strcmp(name, "memory_mode") == 0) {
+            s64 opt;
+            CHECK_PARSE_OPTION(parseDecIntOption(&opt, value, 0, 2));
+            cfg->memoryMode = (u8)opt;
+            return 1;
+        } else if (strcmp(name, "autoboot_3ds_use_ns") == 0) {
+            bool opt;
+            CHECK_PARSE_OPTION(parseBoolOption(&opt, value));
+            cfg->autobootCtrUseNs = opt;
+            return 1;
         } else {
             CHECK_PARSE_OPTION(-1);
         }

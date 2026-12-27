@@ -47,6 +47,9 @@ Menu rosalinaMenu = {
     {
         { "Take screenshot", METHOD, .method = &RosalinaMenu_TakeScreenshot },
         { "Screen filters...", MENU, .menu = &screenFiltersMenu },
+        { "800px mode...", MENU, .menu = &screenFiltersMenu }, // Placeholder
+        { "Hardware unlocking...", MENU, .menu = &screenFiltersMenu }, // Placeholder
+        { "Custom soundtrack...", MENU, .menu = &screenFiltersMenu }, // Placeholder
         { "Cheats...", METHOD, .method = &RosalinaMenu_Cheats },
         { "", METHOD, .method = PluginLoader__MenuCallback},
         { "New 3DS menu...", MENU, .menu = &N3DSMenu, .visibility = &menuCheckN3ds },
