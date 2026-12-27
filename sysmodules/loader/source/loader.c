@@ -25,6 +25,9 @@ extern bool isN3DS, isSdMode, nextGamePatchDisabled;
 static u64 g_cached_programHandle; // for exheader info only
 static ExHeader_Info g_exheaderInfo;
 
+// Last application exheader info, for use with custom cmd 0x102
+static ExHeader_Info g_lastAppExheaderInfo;
+
 static IFile g_cached_sysmoduleCxiFile;
 static u64 g_cached_sysmoduleCxiCookie;
 static Ncch g_cached_sysmoduleCxiNcch;
@@ -180,6 +183,7 @@ static Result loadCode(const ExHeader_Info *exhi, u64 programHandle, const prog_
         return 0;
     }
 
+    u32 codeSize = 0;
     bool codeLoadedExternally = false;
     if (CONFIG(PATCHGAMES))
     {
@@ -191,7 +195,7 @@ static Result loadCode(const ExHeader_Info *exhi, u64 programHandle, const prog_
     }
 
     if (codeLoadedExternally)
-        codeLoadedExternally = loadTitleCodeSection(titleId, (u8 *)mapped->text_addr, (u64)mapped->total_size << 12);
+        codeLoadedExternally = loadTitleCodeSection((u8 *)mapped->text_addr, &codeSize, (u64)mapped->total_size << 12, titleId);
 
     if(!codeLoadedExternally)
     {
@@ -217,12 +221,18 @@ static Result loadCode(const ExHeader_Info *exhi, u64 programHandle, const prog_
         assertSuccess(IFile_Read(&file, &total, (void *)mapped->text_addr, size));
         IFile_Close(&file); // done reading
 
+        codeSize = (u32)size;
+
         // decompress
         if (isCompressed)
+        {
+            // The last word of the LZSS footer is the size increase after decompression
+            codeSize += *((u32 *)((u8 *)mapped->text_addr + size) - 1);
             lzss_decompress((u8 *)mapped->text_addr + size);
+        }
     }
 
-    patchCode(titleId, csi->flags.remaster_version, (u8 *)mapped->text_addr, mapped->total_size << 12, csi->text.size, csi->rodata.size, csi->data.size, csi->rodata.address, csi->data.address);
+    patchCode((u8 *)mapped->text_addr, mapped->total_size << 12, codeSize, titleId, csi->flags.remaster_version, csi->text.size, csi->rodata.size, csi->data.size, csi->rodata.address, csi->data.address);
 
     return 0;
 }
@@ -269,7 +279,7 @@ Result  PLGLDR__IsPluginLoaderEnabled(bool *isEnabled)
 }
 
 // Try to load a plugin for the game
-static Result PLGLDR_LoadPlugin(u32 processID)
+static Result PLGLDR_LoadPlugin(u32 processID, bool isHomebrew)
 {
     // Special case handling: games rebooting the 3DS on old models
     if (!isN3DS && g_exheaderInfo.aci.local_caps.core_info.o3ds_system_mode > 0)
@@ -285,8 +295,9 @@ static Result PLGLDR_LoadPlugin(u32 processID)
 
     u32* cmdbuf = getThreadCommandBuffer();
 
-    cmdbuf[0] = IPC_MakeHeader(1, 1, 0);
+    cmdbuf[0] = IPC_MakeHeader(1, 2, 0);
     cmdbuf[1] = processID;
+    cmdbuf[2] = isHomebrew;
     return svcSendSyncRequest(plgldrHandle);
 }
 
@@ -380,6 +391,9 @@ static Result GetProgramInfo(u64 programHandle)
     {
         res = GetProgramInfoImpl(&g_exheaderInfo, programHandle);
         g_cached_programHandle = R_SUCCEEDED(res) ? programHandle : 0;
+        if (R_SUCCEEDED(res) && (u32)((g_exheaderInfo.aci.local_caps.title_id >> 0x20) & 0xFFFFFFEDULL) == 0x00040000) {
+            memcpy(&g_lastAppExheaderInfo, &g_exheaderInfo, sizeof(g_lastAppExheaderInfo));
+        }
     }
 
     return res;
@@ -446,12 +460,12 @@ static Result LoadProcessImpl(Handle *outProcessHandle, const ExHeader_Info *exh
             res = R_SUCCEEDED(res) ? 0 : res;
             
             // check for plugin
-            if (!res && !isHomebrew && ((u32)((titleId >> 0x20) & 0xFFFFFFEDULL) == 0x00040000))
+            if (!res && ((u32)((titleId >> 0x20) & 0xFFFFFFEDULL) == 0x00040000))
             {
                 u32 processID;
                 assertSuccess(svcGetProcessId(&processID, *outProcessHandle));
                 assertSuccess(plgldrInit());
-                assertSuccess(PLGLDR_LoadPlugin(processID));
+                assertSuccess(PLGLDR_LoadPlugin(processID, isHomebrew));
                 plgldrExit();
             }
         }
@@ -594,7 +608,13 @@ void loaderHandleCommands(void *ctx)
             cmdbuf[0] = IPC_MakeHeader(0x101, 2, 0);
             cmdbuf[1] = (Result)0;
             memcpy(&cmdbuf[2], &g_memoryOverrideConfig, sizeof(ControlApplicationMemoryModeOverrideConfig));
-            break; 
+            break;
+        case 0x102: // GetLastApplicationProgramInfo
+            cmdbuf[0] = IPC_MakeHeader(0x102, 1, 2);
+            cmdbuf[1] = (Result)0;
+            cmdbuf[2] = IPC_Desc_StaticBuffer(sizeof(ExHeader_Info), 0);
+            cmdbuf[3] = (u32)&g_lastAppExheaderInfo;
+            break;
         default: // error
             cmdbuf[0] = IPC_MakeHeader(0, 1, 0);
             cmdbuf[1] = 0xD900182F;

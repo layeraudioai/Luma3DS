@@ -42,6 +42,7 @@
 #include "draw.h"
 #include "bootdiag.h"
 #include "shell.h"
+#include "luma_config.h"
 
 #include "task_runner.h"
 #include "plugin.h"
@@ -166,7 +167,7 @@ static void handleShellNotification(u32 notificationId)
 {
     // Quick dirty fix
     Sleep__HandleNotification(notificationId);
-    
+
     if (notificationId == 0x213) {
         // Shell opened
         // Note that this notification is also fired on system init.
@@ -205,6 +206,8 @@ static void handlePreTermNotification(u32 notificationId)
     Draw_Lock();
     if (isHidInitialized)
         hidExit();
+    if (isQtmInitialized)
+        svcCloseHandle(*qtmGetSessionHandle()); // qtmExit();
 
     // Termination request
     menuShouldExit = true;
@@ -261,8 +264,9 @@ int main(void)
 
     Draw_Init();
     Cheat_SeedRng(svcGetSystemTick());
+    LumaConfig_LoadMcuConfig();
     ScreenFiltersMenu_LoadConfig();
-    SysConfigMenu_LoadConfig();
+    MiscellaneousMenu_UpdateTemperatureUnitEntry();
 
     MyThread *menuThread = menuCreateThread();
     MyThread *taskRunnerThread = taskRunnerCreateThread();

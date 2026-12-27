@@ -230,7 +230,7 @@ void main(int argc, char **argv, u32 magicWord)
             nandType = FIRMWARE_SYSNAND;
 
             // Prevent multiple boot options-forcing
-            // This bit is a bit weird. Basically, as you return to Home Menu by pressing either
+            // This bit is a bit weird. Basically, as you return to HOME Menu by pressing either
             // the HOME or POWER button, nandType will be overridden to "SysNAND" (needed). But,
             // if you reboot again (e.g. via Rosalina menu), it'll use your default settings.
             if(nandType != BOOTCFG_NAND) isNoForceFlagSet = true;
@@ -385,6 +385,9 @@ boot:
         case SYSUPDATER_FIRM:
         case NATIVE_FIRM1X2X:
             res = patch1x2xNativeAndSafeFirm();
+            break;
+        case NATIVE_PROTOTYPE:
+            res = patchPrototypeNative(nandType, doUnitinfoPatch);
             break;
     }
 
